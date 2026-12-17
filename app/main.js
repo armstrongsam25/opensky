@@ -1541,6 +1541,16 @@ function connect() {
     },
     observe: (frame, share = true) =>
       guard.observe(frame, share && config.shareControls === true),
+    squareFrame: (url) => {
+      const image = nativeImage.createFromDataURL(url);
+      if (image.isEmpty()) throw Error("No screen image from the desktop.");
+      const square = image.resize({
+        width: 1000,
+        height: 1000,
+        quality: "best",
+      });
+      return "data:image/jpeg;base64," + square.toJPEG(88).toString("base64");
+    },
     point: (text) => guard.point(text, config.language),
     partial: (text) => ui("partial", text),
     numbers: (text) => {
