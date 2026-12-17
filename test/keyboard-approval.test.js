@@ -21,7 +21,9 @@ function desktop(platform) {
     type: (text) => state.keys.push([state.focus, text]),
     ...(platform === "win32"
       ? { active: () => state.focus }
-      : { keyboardTarget: async () => state.focus }),
+      : platform === "linux"
+        ? { keyboardTarget: async () => state.focus }
+        : {}),
   };
   const ipcMain = new EventEmitter();
   ipcMain.handle = () => {};
@@ -30,7 +32,8 @@ function desktop(platform) {
     electron: {
       app: { requestSingleInstanceLock: () => false, quit() {}, on() {} },
       ipcMain,
-      globalShortcut: { unregister() {} },
+      globalShortcut: { unregister() {}, isRegistered: () => false },
+      systemPreferences: { isTrustedAccessibilityClient: () => true },
       screen: {
         getPrimaryDisplay: () => ({ bounds }),
         getCursorScreenPoint: () => ({ x: state.x, y: 500 }),
@@ -38,20 +41,38 @@ function desktop(platform) {
       },
     },
     "./native": driver,
+    "node:child_process": {
+      execFile(_program, _args, done) {
+        state.onOpen?.();
+        done(null);
+      },
+    },
     "./linux": { linux: () => driver },
     "./updates": { Updates: class {} },
-    "./controls/platform": { platformAccess: () => ({ close() {} }) },
-    "./controls/front": { frontApp: () => null },
+    "./controls/platform": {
+      platformAccess: () => ({
+        close() {},
+        async run() {
+          return null;
+        },
+      }),
+    },
+    "./controls/front": {
+      frontApp: () =>
+        platform === "darwin" && state.focus ? { id: state.focus } : null,
+    },
     "./controls/review": {
       reviewing: () => false,
+      reviewCount: () => 0,
       patchMatches: (a, b) => a === b,
-      async approve({ step }) {
+      async approve({ step }, _tr, options) {
+        state.reviewOptions = options;
         state.approvals.push(step.action);
         if (step.action !== "click") await state.onReview?.();
         return true;
       },
     },
-    "node:timers/promises": { setTimeout: async () => {} },
+    "node:timers/promises": { setTimeout: async (ms) => state.onDelay?.(ms) },
   };
   const filename = require.resolve("../app/main");
   const load = createRequire(filename);
@@ -83,6 +104,12 @@ test("resuming speech restores a bar parked by an interrupted screen request", (
   const desk = desktop("darwin");
   desk.listening();
   assert.equal(desk.restored, true);
+});
+
+test("a typed request never passes a boolean as the voice review handler", async () => {
+  const desk = desktop("darwin");
+  await desk.act([click]);
+  assert.equal(desk.reviewOptions.listen, undefined);
 });
 
 for (const platform of ["win32", "linux"]) {
