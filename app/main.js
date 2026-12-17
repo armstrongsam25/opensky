@@ -1198,7 +1198,11 @@ const steps = {
   "Connecting to ChatGPT…": "Connecting to ChatGPT",
 };
 function progress(text) {
-  if (text === "Listening…") return ui("listening");
+  if (text === "Listening…") {
+    // The speaker can interrupt a request while its screenshot is in flight.
+    visibility?.restore();
+    return ui("listening");
+  }
   if (Object.hasOwn(steps, text)) return status(tr(steps[text]));
   ui("answering", text);
 }
